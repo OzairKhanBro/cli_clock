@@ -15,7 +15,7 @@ Recommended execution: **superpowers:subagent-driven-development** — one fresh
 - [x] **Task 5 — Sound playback** (`src/alarmclock/sound.py`)
 - [x] **Task 6 — OS notification wrapper** (`src/alarmclock/notify.py`)
 - [x] **Task 7 — RingingStore FIFO queue** (`src/alarmclock/ringing.py`)
-- [ ] **Task 12 — Non-blocking keypress reader** (`src/alarmclock/keyinput.py`)
+- [x] **Task 12 — Non-blocking keypress reader** (`src/alarmclock/keyinput.py`)
 
 ## Wave 2 — run in parallel (2 agents), depend on Task 2
 
