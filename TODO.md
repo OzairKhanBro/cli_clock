@@ -6,27 +6,27 @@ Recommended execution: **superpowers:subagent-driven-development** — one fresh
 
 ## Wave 0 — must run first, alone
 
-- [ ] **Task 1 — Project scaffolding + config paths** (`pyproject.toml`, `src/alarmclock/paths.py`, `tests/conftest.py`)
+- [x] **Task 1 — Project scaffolding + config paths** (`pyproject.toml`, `src/alarmclock/paths.py`, `tests/conftest.py`)
   Depends on: nothing. Blocks: everything else.
 
 ## Wave 1 — run in parallel (5 agents), all depend only on Task 1
 
-- [ ] **Task 2 — Alarm model + time/recurrence parsing** (`src/alarmclock/models.py`)
-- [ ] **Task 5 — Sound playback** (`src/alarmclock/sound.py`)
-- [ ] **Task 6 — OS notification wrapper** (`src/alarmclock/notify.py`)
-- [ ] **Task 7 — RingingStore FIFO queue** (`src/alarmclock/ringing.py`)
+- [x] **Task 2 — Alarm model + time/recurrence parsing** (`src/alarmclock/models.py`)
+- [x] **Task 5 — Sound playback** (`src/alarmclock/sound.py`)
+- [x] **Task 6 — OS notification wrapper** (`src/alarmclock/notify.py`)
+- [x] **Task 7 — RingingStore FIFO queue** (`src/alarmclock/ringing.py`)
 - [ ] **Task 12 — Non-blocking keypress reader** (`src/alarmclock/keyinput.py`)
 
 ## Wave 2 — run in parallel (2 agents), depend on Task 2
 
-- [ ] **Task 3 — Scheduler pure functions** (`src/alarmclock/scheduler.py`)
+- [x] **Task 3 — Scheduler pure functions** (`src/alarmclock/scheduler.py`)
   Depends on: Task 2
-- [ ] **Task 4 — AlarmStore persistence** (`src/alarmclock/storage.py`)
+- [x] **Task 4 — AlarmStore persistence** (`src/alarmclock/storage.py`)
   Depends on: Task 2
 
 ## Wave 3 — run in parallel (3 agents)
 
-- [ ] **Task 8 — Daemon tick loop + self-registering start/stop/status** (`src/alarmclock/daemon.py`)
+- [x] **Task 8 — Daemon tick loop + self-registering start/stop/status** (`src/alarmclock/daemon.py`)
   Depends on: Task 3, Task 4, Task 5, Task 6, Task 7
 - [ ] **Task 10 — CLI alarm management commands** (`src/alarmclock/cli.py`: add/list/remove/enable/disable)
   Depends on: Task 2, Task 3, Task 4
@@ -36,7 +36,7 @@ Recommended execution: **superpowers:subagent-driven-development** — one fresh
 
 ## Wave 4 — single agent, depends on Task 8
 
-- [ ] **Task 9 — OS service integration (launchd/systemd install/uninstall)** (`src/alarmclock/service.py`)
+- [x] **Task 9 — OS service integration (launchd/systemd install/uninstall)** (`src/alarmclock/service.py`)
   Depends on: Task 1, Task 8
 
 ## Wave 5 — sequential, single agent
