@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "alarmclock"
+version = "0.1.0"
+description = "CLI-based alarm clock with a background daemon and live TUI dashboard"
+requires-python = ">=3.10"
+dependencies = [
+    "typer>=0.12",
+    "rich>=13.7",
+    "plyer>=2.1",
+    "filelock>=3.13",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+alarmclock = "alarmclock.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
