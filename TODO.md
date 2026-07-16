@@ -28,7 +28,7 @@ Recommended execution: **superpowers:subagent-driven-development** — one fresh
 
 - [x] **Task 8 — Daemon tick loop + self-registering start/stop/status** (`src/alarmclock/daemon.py`)
   Depends on: Task 3, Task 4, Task 5, Task 6, Task 7
-- [ ] **Task 10 — CLI alarm management commands** (`src/alarmclock/cli.py`: add/list/remove/enable/disable)
+- [x] **Task 10 — CLI alarm management commands** (`src/alarmclock/cli.py`: add/list/remove/enable/disable)
   Depends on: Task 2, Task 3, Task 4
 - [ ] **Task 13 — Live TUI dashboard** (`src/alarmclock/dashboard.py`)
   Depends on: Task 3, Task 4, Task 7, Task 12
