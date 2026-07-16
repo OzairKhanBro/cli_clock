@@ -6,13 +6,14 @@
 
 **Architecture:** A Typer CLI (`alarmclock`) manages alarms stored as JSON in `~/.config/alarmclock/alarms.json` (file-locked for concurrent access). A detached daemon process polls the alarm store every 15s; every alarm that becomes due is appended to a FIFO ringing queue (`ringing.json`) rather than fought over by a single slot, so simultaneous alarms don't get silently dropped. Only the front (active) entry of the queue actually sounds/notifies; snoozing cedes the active slot to the next entry until its own snooze expires. The daemon self-registers its own PID on startup so it behaves identically whether launched manually (`daemon start`) or by the OS service manager (`daemon install` — launchd on macOS, systemd --user on Linux), which makes it survive logout/reboot. A Rich `Live` dashboard renders the current time, alarm list, and ringing/queue banner, and accepts single-keypress snooze/dismiss input.
 
-**Tech Stack:** Python ≥3.10, Typer (CLI), Rich (TUI/tables/Live), `plyer` (cross-platform OS notifications), `filelock` (safe concurrent JSON access), `pytest` (tests). Sound playback shells out to platform players (`afplay` on macOS, `paplay` on Linux) with a terminal-bell fallback. Auto-start uses `launchctl` (macOS) / `systemctl --user` (Linux).
+**Tech Stack:** Python ≥3.10, Typer (CLI), Rich (TUI/tables/Live), `plyer` (cross-platform OS notifications), `filelock` (safe concurrent JSON access), `pytest` (tests). Sound playback shells out to platform players (`afplay` on macOS, `paplay` on Linux) with a terminal-bell fallback. Auto-start uses `launchctl` (macOS) / `systemctl --user` (Linux). Package management, virtual environment creation, and command execution all go through **uv**.
 
 ## Global Constraints
 
 - Target platforms: macOS and Linux (POSIX) only for v1. Windows is out of scope (relies on `termios`/`tty`, `afplay`/`paplay`, POSIX process detachment, launchd/systemd).
 - Python version floor: `>=3.10` (needed for `X | None` union syntax used throughout).
 - Dependencies limited to: `typer`, `rich`, `plyer`, `filelock` (runtime) and `pytest` (dev). Do not add extra CLI/TUI frameworks — Rich covers all display needs per the chosen stack.
+- **Package management uses `uv` exclusively — never invoke `pip` directly.** `uv sync --extra dev` creates/updates `.venv` and installs the project (editable) plus dev dependencies from `pyproject.toml`, producing/updating a committed `uv.lock`. Every test run and CLI invocation in this plan goes through `uv run` (e.g. `uv run pytest ...`, `uv run alarmclock ...`) so it executes inside that managed environment without manual `source .venv/bin/activate`.
 - All persistent state lives under `~/.config/alarmclock/` (or `$XDG_CONFIG_HOME/alarmclock/`, or `$ALARMCLOCK_CONFIG_DIR` for tests): `alarms.json`, `ringing.json`, `daemon.pid`, `daemon.log`. Service-manager files live in their OS-standard locations (`~/Library/LaunchAgents/`, `~/.config/systemd/user/`, each overridable via `$ALARMCLOCK_LAUNCHD_DIR`/`$ALARMCLOCK_SYSTEMD_USER_DIR` for tests). No database.
 - The daemon polls every `POLL_INTERVAL_SECONDS = 15` while idle and every `RING_INTERVAL_SECONDS = 1` while the ringing queue is non-empty. Ring sound repeats every `RING_REPEAT_SECONDS = 5` for the active entry. Sound playback is blocking (see Task 5) — acceptable given the short default OS sound files.
 - **Alarms never fire late** (see `docs/adr/0001-never-fire-missed-alarms-late.md`): if the daemon wasn't running or the machine was asleep through an alarm's exact scheduled minute, that occurrence is skipped, not fired late. Known limitation, not handled with a grace window in v1.
@@ -20,8 +21,8 @@
 - **`once`-recurrence alarms auto-delete** from `alarms.json` the moment their ringing entry is dismissed (via `stop` or the dashboard's `d` key) — never via snooze, since a snoozed alarm hasn't been dismissed yet.
 - **Daemon self-registers its own PID** inside `run_forever()` (not the process that launched it), so `daemon status`/`daemon stop` work identically regardless of whether the daemon was started by `daemon start`, `daemon install`'s launchd/systemd entry, or a login-time auto-start (see `docs/adr/0002-daemon-autostart-via-os-service-manager.md`).
 - **Accepted risk**: `AlarmStore.get()` followed by a separate `AlarmStore.update()` (e.g. in `enable`/`disable`) is not atomic against a concurrent daemon write to the same alarm. Single-user local tool, millisecond race window, worst case is losing one of two near-simultaneous writes — not worth a compare-and-swap API for v1.
-- Package name: `alarmclock`. Console entry point: `alarmclock` (installed via `pip install -e .`).
-- Source lives under `src/alarmclock/`; tests under `tests/`, using `pytest`.
+- Package name: `alarmclock`. Console entry point: `alarmclock` (available inside the uv-managed environment after `uv sync`; invoke ad hoc via `uv run alarmclock ...`).
+- Source lives under `src/alarmclock/`; tests under `tests/`, using `pytest` via `uv run pytest`.
 
 See `CONTEXT.md` for canonical domain terms (Alarm, Recurrence, Ringing Queue, Active alarm, Snooze) and `docs/adr/` for the two recorded architectural decisions.
 
@@ -32,6 +33,7 @@ See `CONTEXT.md` for canonical domain terms (Alarm, Recurrence, Ringing Queue, A
 ```
 cli_clock/
 ├── pyproject.toml              # Task 1 — package metadata, deps, entry point
+├── uv.lock                     # Task 1 — generated by `uv sync`, committed for reproducibility
 ├── README.md                   # Task 14 — usage docs
 ├── CONTEXT.md                  # domain glossary (already written during design review)
 ├── docs/adr/
@@ -137,10 +139,10 @@ Create `src/alarmclock/__init__.py`:
 """CLI-based alarm clock."""
 ```
 
-- [ ] **Step 2: Install the package in editable mode with dev dependencies**
+- [ ] **Step 2: Sync the uv-managed environment with dev dependencies**
 
-Run: `cd /Users/Apple/Documents/repo/assesment/cli_clock && pip install -e ".[dev]"`
-Expected: install completes, ending with `Successfully installed alarmclock-0.1.0 ...`.
+Run: `cd /Users/Apple/Documents/repo/assesment/cli_clock && uv sync --extra dev`
+Expected: uv creates `.venv/` and `uv.lock` (or updates them if present) and installs `alarmclock` in editable mode plus its dev extras, ending with a summary like `Installed N packages in ...`. (Requires `uv` to already be installed on the machine — see https://docs.astral.sh/uv/getting-started/installation/ if `uv --version` fails.)
 
 - [ ] **Step 3: Write the failing test for config path resolution**
 
@@ -185,7 +187,7 @@ def test_pid_and_log_files_are_inside_config_dir(isolated_config_dir):
 
 - [ ] **Step 4: Run tests to verify they fail**
 
-Run: `pytest tests/test_paths.py -v`
+Run: `uv run pytest tests/test_paths.py -v`
 Expected: FAIL with `ModuleNotFoundError: No module named 'alarmclock.paths'`.
 
 - [ ] **Step 5: Implement paths.py**
@@ -226,13 +228,13 @@ def log_file() -> Path:
 
 - [ ] **Step 6: Run tests to verify they pass**
 
-Run: `pytest tests/test_paths.py -v`
+Run: `uv run pytest tests/test_paths.py -v`
 Expected: `4 passed`
 
 - [ ] **Step 7: Commit**
 
 ```bash
-git init -q 2>/dev/null; git add pyproject.toml src/alarmclock/__init__.py src/alarmclock/paths.py tests/conftest.py tests/test_paths.py
+git init -q 2>/dev/null; git add pyproject.toml uv.lock src/alarmclock/__init__.py src/alarmclock/paths.py tests/conftest.py tests/test_paths.py
 git commit -m "feat: scaffold alarmclock package with config path resolution"
 ```
 
@@ -305,7 +307,7 @@ def test_parse_recurrence_spec_empty_raises():
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `pytest tests/test_models.py -v`
+Run: `uv run pytest tests/test_models.py -v`
 Expected: FAIL with `ModuleNotFoundError: No module named 'alarmclock.models'`.
 
 - [ ] **Step 3: Implement parsing helpers and the Recurrence enum**
@@ -368,7 +370,7 @@ def parse_recurrence_spec(spec: str) -> tuple[Recurrence, list[int]]:
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `pytest tests/test_models.py -v`
+Run: `uv run pytest tests/test_models.py -v`
 Expected: `9 passed`
 
 - [ ] **Step 5: Write failing tests for the Alarm dataclass**
@@ -410,7 +412,7 @@ def test_alarm_to_dict_serializes_recurrence_as_plain_string():
 
 - [ ] **Step 6: Run tests to verify they fail**
 
-Run: `pytest tests/test_models.py -v -k alarm`
+Run: `uv run pytest tests/test_models.py -v -k alarm`
 Expected: FAIL with `NameError: name 'Alarm' is not defined`.
 
 - [ ] **Step 7: Implement the Alarm dataclass**
@@ -469,7 +471,7 @@ class Alarm:
 
 - [ ] **Step 8: Run tests to verify they pass**
 
-Run: `pytest tests/test_models.py -v`
+Run: `uv run pytest tests/test_models.py -v`
 Expected: `13 passed`
 
 - [ ] **Step 9: Commit**
@@ -575,7 +577,7 @@ def test_is_due_false_if_already_fired_today():
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `pytest tests/test_scheduler.py -v`
+Run: `uv run pytest tests/test_scheduler.py -v`
 Expected: FAIL with `ModuleNotFoundError: No module named 'alarmclock.scheduler'`.
 
 - [ ] **Step 3: Implement scheduler.py**
@@ -631,7 +633,7 @@ def is_due(alarm: Alarm, now: datetime) -> bool:
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `pytest tests/test_scheduler.py -v`
+Run: `uv run pytest tests/test_scheduler.py -v`
 Expected: `11 passed`
 
 - [ ] **Step 5: Commit**
@@ -725,7 +727,7 @@ def test_update_returns_false_when_missing(tmp_path):
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `pytest tests/test_storage.py -v`
+Run: `uv run pytest tests/test_storage.py -v`
 Expected: FAIL with `ModuleNotFoundError: No module named 'alarmclock.storage'`.
 
 - [ ] **Step 3: Implement storage.py**
@@ -799,7 +801,7 @@ class AlarmStore:
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `pytest tests/test_storage.py -v`
+Run: `uv run pytest tests/test_storage.py -v`
 Expected: `9 passed`
 
 - [ ] **Step 5: Commit**
@@ -872,7 +874,7 @@ def test_play_sound_falls_back_to_bell_when_file_missing(monkeypatch, capsys):
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `pytest tests/test_sound.py -v`
+Run: `uv run pytest tests/test_sound.py -v`
 Expected: FAIL with `ModuleNotFoundError: No module named 'alarmclock.sound'`.
 
 - [ ] **Step 3: Implement sound.py**
@@ -915,7 +917,7 @@ def play_sound(path: str | None = None) -> None:
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `pytest tests/test_sound.py -v`
+Run: `uv run pytest tests/test_sound.py -v`
 Expected: `6 passed`
 
 - [ ] **Step 5: Commit**
@@ -961,7 +963,7 @@ def test_send_notification_falls_back_on_plyer_failure(capsys):
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `pytest tests/test_notify.py -v`
+Run: `uv run pytest tests/test_notify.py -v`
 Expected: FAIL with `ModuleNotFoundError: No module named 'alarmclock.notify'`.
 
 - [ ] **Step 3: Implement notify.py**
@@ -981,7 +983,7 @@ def send_notification(title: str, message: str) -> None:
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `pytest tests/test_notify.py -v`
+Run: `uv run pytest tests/test_notify.py -v`
 Expected: `2 passed`
 
 - [ ] **Step 5: Commit**
@@ -1102,7 +1104,7 @@ def test_clear_all_empties_queue(tmp_path):
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `pytest tests/test_ringing.py -v`
+Run: `uv run pytest tests/test_ringing.py -v`
 Expected: FAIL with `ModuleNotFoundError: No module named 'alarmclock.ringing'`.
 
 - [ ] **Step 3: Implement ringing.py**
@@ -1196,7 +1198,7 @@ class RingingStore:
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `pytest tests/test_ringing.py -v`
+Run: `uv run pytest tests/test_ringing.py -v`
 Expected: `10 passed`
 
 - [ ] **Step 5: Commit**
@@ -1384,7 +1386,7 @@ def test_start_stop_status_lifecycle(isolated_config_dir):
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `pytest tests/test_daemon.py -v`
+Run: `uv run pytest tests/test_daemon.py -v`
 Expected: FAIL with `ModuleNotFoundError: No module named 'alarmclock.daemon'`.
 
 - [ ] **Step 3: Implement daemon.py**
@@ -1519,7 +1521,7 @@ if __name__ == "__main__":
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `pytest tests/test_daemon.py -v`
+Run: `uv run pytest tests/test_daemon.py -v`
 Expected: `10 passed`. Note: `test_start_stop_status_lifecycle` spawns a real subprocess and takes ~1-2s.
 
 - [ ] **Step 5: Commit**
@@ -1642,7 +1644,7 @@ def test_is_installed_reflects_plist_presence_on_darwin(isolated_service_dirs, m
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `pytest tests/test_service.py -v`
+Run: `uv run pytest tests/test_service.py -v`
 Expected: FAIL with `ModuleNotFoundError: No module named 'alarmclock.service'`.
 
 - [ ] **Step 3: Implement service.py**
@@ -1767,7 +1769,7 @@ def uninstall() -> None:
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `pytest tests/test_service.py -v`
+Run: `uv run pytest tests/test_service.py -v`
 Expected: `6 passed`
 
 - [ ] **Step 5: Commit**
@@ -1857,7 +1859,7 @@ def test_disable_then_enable_alarm(isolated_config_dir):
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `pytest tests/test_cli.py -v`
+Run: `uv run pytest tests/test_cli.py -v`
 Expected: FAIL with `ModuleNotFoundError: No module named 'alarmclock.cli'`.
 
 - [ ] **Step 3: Implement cli.py (alarm management commands)**
@@ -1958,7 +1960,7 @@ def disable(alarm_id: str) -> None:
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `pytest tests/test_cli.py -v`
+Run: `uv run pytest tests/test_cli.py -v`
 Expected: `6 passed`
 
 - [ ] **Step 5: Commit**
@@ -2079,7 +2081,7 @@ def test_daemon_install_then_uninstall(isolated_config_dir):
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `pytest tests/test_cli.py -v -k "daemon or snooze or stop"`
+Run: `uv run pytest tests/test_cli.py -v -k "daemon or snooze or stop"`
 Expected: FAIL — `daemon`/`snooze`/`stop` are not registered commands.
 
 - [ ] **Step 3: Extend cli.py with daemon, ringing, and install/uninstall commands**
@@ -2165,7 +2167,7 @@ def stop() -> None:
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `pytest tests/test_cli.py -v`
+Run: `uv run pytest tests/test_cli.py -v`
 Expected: `15 passed`. Note: `test_daemon_start_then_stop` spawns a real subprocess (~1-2s).
 
 - [ ] **Step 5: Commit**
@@ -2206,7 +2208,7 @@ Note: the real terminal-reading path (`termios`/`tty`/`select`) requires an actu
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `pytest tests/test_keyinput.py -v`
+Run: `uv run pytest tests/test_keyinput.py -v`
 Expected: FAIL with `ModuleNotFoundError: No module named 'alarmclock.keyinput'`.
 
 - [ ] **Step 3: Implement keyinput.py**
@@ -2244,7 +2246,7 @@ def read_key_nonblocking(timeout: float = 0.1) -> str | None:
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `pytest tests/test_keyinput.py -v`
+Run: `uv run pytest tests/test_keyinput.py -v`
 Expected: `1 passed`
 
 - [ ] **Step 5: Commit**
@@ -2375,7 +2377,7 @@ def test_run_dashboard_quits_on_q_keypress(tmp_path, monkeypatch):
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `pytest tests/test_dashboard.py -v`
+Run: `uv run pytest tests/test_dashboard.py -v`
 Expected: FAIL with `ModuleNotFoundError: No module named 'alarmclock.dashboard'`.
 
 - [ ] **Step 3: Implement dashboard.py**
@@ -2456,7 +2458,7 @@ def run_dashboard(iterations: int | None = None) -> None:
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `pytest tests/test_dashboard.py -v`
+Run: `uv run pytest tests/test_dashboard.py -v`
 Expected: `8 passed`
 
 - [ ] **Step 5: Write failing test for the `dashboard` CLI command**
@@ -2473,7 +2475,7 @@ def test_dashboard_command_registered(isolated_config_dir):
 
 - [ ] **Step 6: Run test to verify it fails**
 
-Run: `pytest tests/test_cli.py -v -k dashboard`
+Run: `uv run pytest tests/test_cli.py -v -k dashboard`
 Expected: FAIL — no `dashboard` command registered.
 
 - [ ] **Step 7: Register the dashboard command in cli.py**
@@ -2495,7 +2497,7 @@ def dashboard(
 
 - [ ] **Step 8: Run tests to verify they pass**
 
-Run: `pytest tests/test_cli.py -v -k dashboard`
+Run: `uv run pytest tests/test_cli.py -v -k dashboard`
 Expected: `1 passed`
 
 - [ ] **Step 9: Commit**
@@ -2564,7 +2566,7 @@ def test_full_alarm_lifecycle_via_cli(isolated_config_dir):
 
 - [ ] **Step 2: Run the full test suite**
 
-Run: `pytest -v`
+Run: `uv run pytest -v`
 Expected: All tests across every module `PASS` (models, scheduler, storage, sound, notify, ringing, daemon, service, cli, keyinput, dashboard, e2e).
 
 - [ ] **Step 3: Write README.md**
@@ -2578,39 +2580,43 @@ A CLI-based alarm clock with a background daemon, recurring alarms, a FIFO ringi
 
 ## Install
 
+Requires [uv](https://docs.astral.sh/uv/getting-started/installation/).
+
 ```bash
-pip install -e ".[dev]"
+uv sync --extra dev
 ```
 
 ## Usage
 
+Every command below runs inside the uv-managed environment via `uv run` — no manual `source .venv/bin/activate` needed (though activating `.venv` and dropping the `uv run` prefix works too):
+
 ```bash
 # Add alarms
-alarmclock add 07:30 --label "Wake up" --repeat daily
-alarmclock add 09:00 --label "Standup" --repeat weekdays
-alarmclock add 18:00 --label "Gym" --repeat mon,wed,fri
+uv run alarmclock add 07:30 --label "Wake up" --repeat daily
+uv run alarmclock add 09:00 --label "Standup" --repeat weekdays
+uv run alarmclock add 18:00 --label "Gym" --repeat mon,wed,fri
 
 # List / manage alarms
-alarmclock list
-alarmclock disable <id>
-alarmclock enable <id>
-alarmclock remove <id>
+uv run alarmclock list
+uv run alarmclock disable <id>
+uv run alarmclock enable <id>
+uv run alarmclock remove <id>
 
 # Run the daemon just for this session
-alarmclock daemon start
-alarmclock daemon status
-alarmclock daemon stop
+uv run alarmclock daemon start
+uv run alarmclock daemon status
+uv run alarmclock daemon stop
 
 # Or install it to auto-start on login and survive reboots
-alarmclock daemon install
-alarmclock daemon uninstall
+uv run alarmclock daemon install
+uv run alarmclock daemon uninstall
 
 # When an alarm rings (only the front of the queue sounds at a time)
-alarmclock snooze --minutes 9
-alarmclock stop      # dismiss; a once-alarm is removed automatically
+uv run alarmclock snooze --minutes 9
+uv run alarmclock stop      # dismiss; a once-alarm is removed automatically
 
 # Live dashboard (current time, alarm list, countdown, ringing/queue banner)
-alarmclock dashboard
+uv run alarmclock dashboard
 ```
 
 Inside the dashboard: press `s` to snooze the currently ringing alarm, `d` to dismiss it, `q` to quit (the daemon keeps running independently of the dashboard).
@@ -2623,7 +2629,7 @@ Inside the dashboard: press `s` to snooze the currently ringing alarm, `d` to di
 ## Tests
 
 ```bash
-pytest -v
+uv run pytest -v
 ```
 ```
 
