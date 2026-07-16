@@ -1,12 +1,18 @@
 from __future__ import annotations
 
+import time
+from datetime import datetime
+
 import typer
 from rich.console import Console
 from rich.table import Table
 
+from alarmclock import daemon as daemon_module
+from alarmclock import service as service_module
 from alarmclock.dashboard import run_dashboard
-from alarmclock.models import Alarm, parse_recurrence_spec, parse_time_spec
-from alarmclock.paths import alarms_file
+from alarmclock.models import Alarm, Recurrence, parse_recurrence_spec, parse_time_spec
+from alarmclock.paths import alarms_file, ringing_file
+from alarmclock.ringing import RingingStore
 from alarmclock.storage import AlarmStore
 
 app = typer.Typer(help="CLI-based alarm clock")
@@ -97,3 +103,77 @@ def dashboard(
     ),
 ) -> None:
     run_dashboard(iterations=iterations)
+
+
+daemon_app = typer.Typer(help="Manage the alarm daemon")
+app.add_typer(daemon_app, name="daemon")
+
+
+def _ringing() -> RingingStore:
+    return RingingStore(ringing_file())
+
+
+@daemon_app.command("start")
+def daemon_start() -> None:
+    try:
+        pid = daemon_module.start()
+    except RuntimeError as exc:
+        console.print(f"[yellow]{exc}[/yellow]")
+        raise typer.Exit(code=1)
+    # The daemon subprocess writes its pid file shortly after being spawned;
+    # wait briefly for that confirmation so `daemon status` reflects reality
+    # immediately after `daemon start` returns.
+    deadline = time.monotonic() + 2.0
+    while daemon_module.status() != pid and time.monotonic() < deadline:
+        time.sleep(0.05)
+    console.print(f"[green]Daemon started[/green] (pid {pid})")
+
+
+@daemon_app.command("stop")
+def daemon_stop() -> None:
+    if daemon_module.stop():
+        console.print("[green]Daemon stopped[/green]")
+    else:
+        console.print("[yellow]Daemon was not running[/yellow]")
+
+
+@daemon_app.command("status")
+def daemon_status() -> None:
+    pid = daemon_module.status()
+    if pid is None:
+        console.print("[yellow]Daemon is not running[/yellow]")
+    else:
+        console.print(f"[green]Daemon is running[/green] (pid {pid})")
+
+
+@daemon_app.command("install")
+def daemon_install() -> None:
+    service_module.install()
+    console.print("[green]Daemon installed[/green] and will start automatically on login")
+
+
+@daemon_app.command("uninstall")
+def daemon_uninstall() -> None:
+    service_module.uninstall()
+    console.print("[green]Daemon uninstalled[/green] and stopped")
+
+
+@app.command()
+def snooze(minutes: int = typer.Option(9, "--minutes", "-m", help="Minutes to snooze")) -> None:
+    state = _ringing().snooze_active(minutes, datetime.now())
+    if state is None:
+        console.print("[yellow]No alarm is currently ringing[/yellow]")
+        raise typer.Exit(code=1)
+    console.print(f"[green]Snoozed for {minutes} minutes[/green]")
+
+
+@app.command()
+def stop() -> None:
+    dismissed = _ringing().dismiss_active()
+    if dismissed is None:
+        console.print("[yellow]No alarm is currently ringing[/yellow]")
+        raise typer.Exit(code=1)
+    alarm = _store().get(dismissed.alarm_id)
+    if alarm is not None and alarm.recurrence == Recurrence.ONCE:
+        _store().remove(alarm.id)
+    console.print("[green]Alarm dismissed[/green]")
