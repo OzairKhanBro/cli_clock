@@ -46,7 +46,7 @@ Recommended execution: **superpowers:subagent-driven-development** — one fresh
 
 ## Wave 6 — final, single agent
 
-- [ ] **Task 14 — README + end-to-end smoke test + full suite verification**
+- [x] **Task 14 — README + end-to-end smoke test + full suite verification**
   Depends on: Task 10, Task 11, Task 13
 
 ---

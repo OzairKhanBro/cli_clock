@@ -80,7 +80,7 @@ When the user requests a durable behavior change, record it here or in the relev
 
 ## Child DOX Index
 
-- `plan.md` — 14-task implementation plan for the CLI alarm clock (Python/Typer/Rich, FIFO ringing queue, self-registering daemon, launchd/systemd auto-start). No child AGENTS.md yet; add one under `src/alarmclock/` once that tree exists and grows its own local conventions.
-- `TODO.md` — parallel-execution dispatch sheet derived from `plan.md`'s task dependency graph.
+- `plan.md` — 14-task implementation plan for the CLI alarm clock (Python/Typer/Rich, FIFO ringing queue, self-registering daemon, launchd/systemd auto-start). All 14 tasks are complete and reviewed clean (`README.md` and `tests/test_e2e.py` from Task 14 close out the plan). `src/alarmclock/` now holds 11 mature modules (cli, daemon, dashboard, service, storage, ringing, scheduler, models, sound, notify, keyinput, paths); add a child AGENTS.md there if active development resumes and the tree needs its own local conventions.
+- `TODO.md` — parallel-execution dispatch sheet derived from `plan.md`'s task dependency graph; all 14 tasks checked off.
 - `CONTEXT.md` — domain glossary (Alarm, Recurrence, Ringing Queue, Active alarm, Snooze). Glossary only, no implementation detail.
 - `docs/adr/` — recorded architectural decisions: 0001 (alarms never fire late), 0002 (daemon auto-start via OS service manager).
