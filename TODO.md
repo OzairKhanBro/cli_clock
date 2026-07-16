@@ -41,7 +41,7 @@ Recommended execution: **superpowers:subagent-driven-development** — one fresh
 
 ## Wave 5 — sequential, single agent
 
-- [ ] **Task 11 — CLI daemon lifecycle + snooze/stop + install/uninstall commands** (`src/alarmclock/cli.py` additions)
+- [x] **Task 11 — CLI daemon lifecycle + snooze/stop + install/uninstall commands** (`src/alarmclock/cli.py` additions)
   Depends on: Task 7, Task 8, Task 9, Task 10 (and the merged `cli.py` from Task 13)
 
 ## Wave 6 — final, single agent
