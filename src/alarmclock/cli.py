@@ -4,6 +4,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from alarmclock.dashboard import run_dashboard
 from alarmclock.models import Alarm, parse_recurrence_spec, parse_time_spec
 from alarmclock.paths import alarms_file
 from alarmclock.storage import AlarmStore
@@ -87,3 +88,12 @@ def enable(alarm_id: str) -> None:
 @app.command()
 def disable(alarm_id: str) -> None:
     _set_enabled(alarm_id, False)
+
+
+@app.command()
+def dashboard(
+    iterations: int = typer.Option(
+        None, "--iterations", help="Stop after N refresh cycles (used by tests); omit to run forever"
+    ),
+) -> None:
+    run_dashboard(iterations=iterations)

@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 from typer.testing import CliRunner
 
 from alarmclock.cli import app
@@ -57,3 +59,10 @@ def test_disable_then_enable_alarm(isolated_config_dir):
 
     runner.invoke(app, ["enable", alarm_id])
     assert store.get(alarm_id).enabled is True
+
+
+def test_dashboard_command_registered(isolated_config_dir):
+    with patch("alarmclock.cli.run_dashboard") as mock_run:
+        result = runner.invoke(app, ["dashboard", "--iterations", "1"])
+    assert result.exit_code == 0
+    mock_run.assert_called_once_with(iterations=1)
