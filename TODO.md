@@ -30,7 +30,7 @@ Recommended execution: **superpowers:subagent-driven-development** — one fresh
   Depends on: Task 3, Task 4, Task 5, Task 6, Task 7
 - [x] **Task 10 — CLI alarm management commands** (`src/alarmclock/cli.py`: add/list/remove/enable/disable)
   Depends on: Task 2, Task 3, Task 4
-- [ ] **Task 13 — Live TUI dashboard** (`src/alarmclock/dashboard.py`)
+- [x] **Task 13 — Live TUI dashboard** (`src/alarmclock/dashboard.py`)
   Depends on: Task 3, Task 4, Task 7, Task 12
   *Note: this task also appends a `dashboard` command to `cli.py` — it must merge with, not overwrite, whatever Task 10 already wrote there. If Task 10 and Task 13 are dispatched to different agents in the same wave, merge `cli.py` by hand (or serialize these two specifically) before starting Task 11.*
 
